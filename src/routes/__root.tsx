@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import { getPublicRuntimeEnv } from "../lib/public-env.functions";
 
 function NotFoundComponent() {
   return (
@@ -37,9 +38,10 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  const detail = error instanceof Error && error.message.includes("Missing Supabase")
-    ? "Variáveis do Supabase não configuradas na Vercel (VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY)."
-    : null;
+  const detail =
+    error instanceof Error && error.message.includes("Missing Supabase")
+      ? `Variáveis do Supabase ausentes na Vercel: ${error.message.replace(/^Missing Supabase environment variable\(s\):\s*/i, "")}`
+      : null;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -73,6 +75,14 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  loader: async () => {
+    try {
+      const publicEnv = await getPublicRuntimeEnv();
+      return { publicEnv };
+    } catch {
+      return { publicEnv: { supabaseUrl: "", supabasePublishableKey: "", siteUrl: "" } };
+    }
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -98,10 +108,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
+  const data = Route.useLoaderData();
+  const safeJson = JSON.stringify(data?.publicEnv ?? {}).replace(/</g, "\\u003c");
   return (
     <html lang="pt-BR">
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.__PUBLIC_ENV__=${safeJson};`,
+          }}
+        />
       </head>
       <body>
         {children}

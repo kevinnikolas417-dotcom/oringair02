@@ -4,8 +4,12 @@
 declare const __APP_SITE_URL__: string | undefined;
 
 export function publicOrigin(): string {
+  const runtimeSite =
+    typeof window !== "undefined"
+      ? ((window as typeof window & { __PUBLIC_ENV__?: { siteUrl?: string } }).__PUBLIC_ENV__?.siteUrl ?? "")
+      : "";
   const injected = typeof __APP_SITE_URL__ !== "undefined" ? __APP_SITE_URL__ : "";
-  const configured = (injected || (import.meta.env.VITE_SITE_URL as string | undefined) || "").trim().replace(/\/+$/, "");
+  const configured = (runtimeSite || injected || (import.meta.env.VITE_SITE_URL as string | undefined) || "").trim().replace(/\/+$/, "");
   if (configured) return configured;
 
   if (typeof window !== "undefined" && window.location?.origin) {

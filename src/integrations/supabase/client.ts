@@ -4,6 +4,14 @@ import type { Database } from './types';
 declare const __APP_SUPABASE_URL__: string | undefined;
 declare const __APP_SUPABASE_PUBLISHABLE_KEY__: string | undefined;
 
+type WindowWithPublicEnv = typeof window & {
+  __PUBLIC_ENV__?: {
+    supabaseUrl?: string;
+    supabasePublishableKey?: string;
+    siteUrl?: string;
+  };
+};
+
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
 }
@@ -29,10 +37,12 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 function createSupabaseClient() {
+  const runtimeEnv = typeof window !== 'undefined' ? (window as WindowWithPublicEnv).__PUBLIC_ENV__ : undefined;
   const injectedUrl = typeof __APP_SUPABASE_URL__ !== 'undefined' ? __APP_SUPABASE_URL__ : '';
   const injectedKey = typeof __APP_SUPABASE_PUBLISHABLE_KEY__ !== 'undefined' ? __APP_SUPABASE_PUBLISHABLE_KEY__ : '';
 
   const SUPABASE_URL =
+    runtimeEnv?.supabaseUrl ||
     injectedUrl ||
     import.meta.env.VITE_SUPABASE_URL ||
     import.meta.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -41,6 +51,7 @@ function createSupabaseClient() {
       : undefined);
 
   const SUPABASE_PUBLISHABLE_KEY =
+    runtimeEnv?.supabasePublishableKey ||
     injectedKey ||
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
     import.meta.env.VITE_SUPABASE_ANON_KEY ||
