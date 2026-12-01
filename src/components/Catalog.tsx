@@ -13,6 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Draft } from "./Calculator";
 import { ImportList } from "./ImportList";
+import { BulkEditDialog } from "./BulkEditDialog";
 import { CategoryChips, useCategoryFilter } from "./CategoryFilter";
 import { NoResults, SearchBar, matchSearch, useSearch } from "./SearchBar";
 
@@ -72,6 +73,8 @@ export function Catalog({ products, draft, onChanged, refreshing, loading = fals
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [share, setShare] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importMode, setImportMode] = useState<"create" | "update">("create");
+  const [bulkEditOpen, setBulkEditOpen] = useState(false);
   const [dupOpen, setDupOpen] = useState(false);
   const [dupSel, setDupSel] = useState<Set<number>>(new Set());
   const [dupDeleting, setDupDeleting] = useState(false);
@@ -215,9 +218,10 @@ export function Catalog({ products, draft, onChanged, refreshing, loading = fals
       <div className="sticky top-[72px] z-10 -mx-1 mb-4 space-y-3 bg-ground/95 px-1 py-3 backdrop-blur sm:top-[56px]">
         <SearchBar s={search} />
         <CategoryChips f={cf} chip={(c, on, click) => <Button variant={on ? "default" : "secondary"} className="h-11 shrink-0 rounded-full" aria-pressed={on} onClick={click}>{c}</Button>} />
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-          <label className="flex min-w-0 items-center gap-2 text-xs text-dim"><input type="checkbox" aria-label="Selecionar todos" checked={list.length > 0 && list.every((p) => sel.has(p.row))} onChange={(e) => setSel(e.target.checked ? new Set([...sel, ...list.map((p) => p.row)]) : new Set([...sel].filter((r) => !list.some((p) => p.row === r))))} /><span>Selecionar todos</span></label>
-          <Button variant="secondary" className="h-11 rounded-xl px-3 text-xs" onClick={() => setImporting(true)}><ClipboardList /><span>Importar lista</span></Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="mr-auto flex min-w-0 items-center gap-2 text-xs text-dim"><input type="checkbox" aria-label="Selecionar todos" checked={list.length > 0 && list.every((p) => sel.has(p.row))} onChange={(e) => setSel(e.target.checked ? new Set([...sel, ...list.map((p) => p.row)]) : new Set([...sel].filter((r) => !list.some((p) => p.row === r))))} /><span>Selecionar todos</span></label>
+          <Button variant="secondary" className="h-11 rounded-xl px-3 text-xs" onClick={() => { setImportMode("create"); setImporting(true); }}><ClipboardList /><span>Cadastrar em massa</span></Button>
+          <Button variant="secondary" className="h-11 rounded-xl px-3 text-xs" onClick={() => setBulkEditOpen(true)} disabled={!products.length} title={products.length ? "Editar preços, estoque ou categorias em massa" : "Cadastre produtos antes de editar em massa"}><Pencil /><span>Editar em massa{sel.size ? ` (${sel.size})` : ""}</span></Button>
           <Button variant="secondary" className="h-11 rounded-xl px-3 text-xs" onClick={openDups} disabled={!dupCount} title={dupCount ? "Revisar produtos duplicados" : "Nenhum produto duplicado"}><Copy /><span>Duplicados{dupCount ? ` (${dupCount})` : ""}</span></Button>
           <Button variant="secondary" className="h-11 rounded-xl px-3 text-xs" onClick={() => openOrder("pai")} disabled={!cf.parents.length && !categories.length} title="Mudar a ordem das categorias"><ArrowUpDown /><span>Ordenar categorias</span></Button>
           <Button variant="secondary" className="h-11 rounded-xl px-3 text-xs" onClick={() => sel.size ? setShare(true) : toast("Marque os produtos para enviar")}><Send /><span>Enviar catálogo{sel.size ? ` (${sel.size})` : ""}</span></Button>
@@ -255,12 +259,20 @@ export function Catalog({ products, draft, onChanged, refreshing, loading = fals
             </div>
           </article>
         ))}
-        {!loading && !list.length && (products.length ? <div className="col-span-2 py-6 md:col-span-4"><NoResults onClear={() => { search.clear(); cf.choosePai(""); }} /></div> : <div className="col-span-2 grid justify-items-center gap-4 py-16 text-center md:col-span-4"><ImagePlus className="size-12 text-dim" /><h2 className="text-xl font-semibold">Seu catálogo está vazio</h2><Button className="h-11 rounded-xl" onClick={newProduct}><Plus />Cadastrar primeiro produto</Button></div>)}
+        {!loading && !list.length && (products.length ? <div className="col-span-2 py-6 md:col-span-4"><NoResults onClear={() => { search.clear(); cf.choosePai(""); }} /></div> : <div className="col-span-2 grid justify-items-center gap-4 py-16 text-center md:col-span-4"><ImagePlus className="size-12 text-dim" /><h2 className="text-xl font-semibold">Seu catálogo está vazio</h2><div className="flex flex-wrap justify-center gap-2"><Button className="h-11 rounded-xl" onClick={newProduct}><Plus />Cadastrar primeiro produto</Button><Button variant="secondary" className="h-11 rounded-xl" onClick={() => { setImportMode("create"); setImporting(true); }}><ClipboardList />Cadastrar em massa (lista)</Button></div></div>)}
       </div>
       {!loading && pageCount > 1 && <nav aria-label="Paginação do catálogo" className="mt-6 flex items-center justify-center gap-4"><Button variant="secondary" size="icon" className="size-11 rounded-xl" disabled={currentPage === 1} onClick={() => goPage(currentPage - 1)} aria-label="Página anterior"><ChevronLeft /></Button><span className="text-sm text-dim">Página {currentPage} de {pageCount}</span><Button variant="secondary" size="icon" className="size-11 rounded-xl" disabled={currentPage === pageCount} onClick={() => goPage(currentPage + 1)} aria-label="Próxima página"><ChevronRight /></Button></nav>}
       <Button onClick={newProduct} className="fixed bottom-6 right-5 z-30 h-14 w-14 rounded-full px-0 shadow-lg sm:w-auto sm:px-5" aria-label="Novo produto"><Plus className="size-5" /><span className="hidden sm:inline">Novo produto</span></Button>
 
-      <ImportList open={importing} onClose={() => setImporting(false)} products={products} onDone={onChanged} />
+      <ImportList open={importing} mode={importMode} onClose={() => setImporting(false)} products={products} onDone={onChanged} />
+      <BulkEditDialog
+        open={bulkEditOpen}
+        onClose={() => setBulkEditOpen(false)}
+        products={products}
+        selectedRows={sel}
+        onDone={() => { setSel(new Set()); onChanged(); }}
+        onOpenSupplierUpdate={() => { setImportMode("update"); setImporting(true); }}
+      />
       <Dialog open={formOpen} onOpenChange={(open) => { if (!open) cancel(); }}>
         <DialogContent aria-describedby={undefined} className="bottom-0 top-auto max-h-[90dvh] max-w-[640px] translate-y-0 overflow-y-auto rounded-t-2xl border-0 bg-panel p-5 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6">
           <DialogTitle className="pr-8 text-xl">{editing ? "Editar produto" : "Novo produto"}</DialogTitle>

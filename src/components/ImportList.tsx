@@ -57,7 +57,19 @@ export function priceFor(custo: number, categoria: string, c: Cfg) {
   return { total, venda: Math.ceil((total + min) / 10) * 10 };
 }
 
-export function ImportList({ open, onClose, products, onDone }: { open: boolean; onClose: () => void; products: Product[]; onDone: () => void }) {
+export function ImportList({
+  open,
+  onClose,
+  products,
+  onDone,
+  mode = "create",
+}: {
+  open: boolean;
+  onClose: () => void;
+  products: Product[];
+  onDone: () => void;
+  mode?: "create" | "update";
+}) {
   const parse = useServerFn(parseSupplierList);
   const loadAliases = useServerFn(listProductAliases);
   const saveMeta = useServerFn(saveImportMetadata);
@@ -91,8 +103,9 @@ export function ImportList({ open, onClose, products, onDone }: { open: boolean;
       const built: Row[] = itens.map((x) => {
         const res = matchImportedItem(x, products, aliases);
         const match = res.product;
+        const defaultSelected = mode === "update" ? !!match : true;
         return {
-          on: true,
+          on: defaultSelected,
           nome: x.nome,
           cores: x.cores,
           rawNome: x.nome,
@@ -278,7 +291,9 @@ export function ImportList({ open, onClose, products, onDone }: { open: boolean;
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
       <DialogContent aria-describedby={undefined} className="max-h-[92dvh] max-w-[1200px] overflow-y-auto rounded-2xl border-0 bg-panel p-5 sm:p-6">
-        <DialogTitle className="text-xl">Importar lista do fornecedor</DialogTitle>
+        <DialogTitle className="text-xl">
+          {mode === "update" ? "Atualizar em massa pela lista do fornecedor" : "Cadastrar produtos em massa"}
+        </DialogTitle>
         {summary ? (
           <div className="grid gap-4">
             <p className="rounded-xl bg-ground p-4 text-sm">Importação concluída: {summary}</p>
@@ -300,9 +315,16 @@ export function ImportList({ open, onClose, products, onDone }: { open: boolean;
           </div>
         ) : (
           <div className="grid gap-4">
-            <p className="text-sm text-dim">
-              {rows.length} itens encontrados ({matchedCount} reconhecidos para atualizar, {newCount} novos). Revise, ajuste vínculos ou edite antes de importar.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-dim">
+                {rows.length} itens encontrados ({matchedCount} reconhecidos para atualizar, {newCount} novos). Revise, ajuste vínculos ou edite antes de salvar.
+              </p>
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                <button type="button" className="rounded-lg bg-ground px-2.5 py-1 hover:text-acid" onClick={() => setRows(rows.map((r) => ({ ...r, on: true })))}>Marcar todos</button>
+                <button type="button" className="rounded-lg bg-ground px-2.5 py-1 hover:text-acid" onClick={() => setRows(rows.map((r) => ({ ...r, on: !r.match })))}>Só novos ({newCount})</button>
+                <button type="button" className="rounded-lg bg-ground px-2.5 py-1 hover:text-acid" onClick={() => setRows(rows.map((r) => ({ ...r, on: !!r.match })))}>Só existentes ({matchedCount})</button>
+              </div>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1180px] text-sm">
                 <thead><tr className="text-left text-xs text-dim">
@@ -375,7 +397,11 @@ export function ImportList({ open, onClose, products, onDone }: { open: boolean;
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={markOff} onChange={(e) => setMarkOff(e.target.checked)} />Marcar como indisponível os produtos que não vieram nesta lista</label>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => setRows(null)} disabled={busy} className="h-11 rounded-xl">Voltar</Button>
-              <Button onClick={runImport} disabled={busy} className="h-11 rounded-xl">{busy ? "Importando…" : `Importar selecionados (${rows.filter((r) => r.on).length})`}</Button>
+              <Button onClick={runImport} disabled={busy} className="h-11 rounded-xl">
+                {busy
+                  ? "Salvando…"
+                  : `${mode === "update" ? "Atualizar selecionados" : "Cadastrar selecionados"} (${rows.filter((r) => r.on).length})`}
+              </Button>
             </div>
           </div>
         )}

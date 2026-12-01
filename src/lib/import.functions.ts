@@ -50,19 +50,35 @@ export const parseSupplierList = createServerFn({ method: "POST" }).middleware([
   }).parse(d))
   .handler(async ({ data, context }): Promise<ParsedItem[]> => {
     await assertAdmin(context);
+    const { parseSupplierListLocally } = await import("./supplier-list-parser");
+
+    if (!process.env["OPENAI_API_KEY"]) {
+      const localItems = parseSupplierListLocally(data.texto, data.categorias, data.subcategorias);
+      if (!localItems.length) {
+        throw new Error("Nenhum produto encontrado na lista. Verifique se os preços (ex.: R$ 5.000) estão informados.");
+      }
+      return localItems;
+    }
+
     const modelosHint = data.modelosExistentes?.length
       ? `\nModelos já cadastrados no banco (prefira manter exatamente estes nomes quando o item da lista for o mesmo produto): ${data.modelosExistentes.slice(0, 250).join(" | ")}`
       : "";
     const { callStructuredAi } = await import("./ai.server");
     // The original message is only sent to the model; it is never stored.
-    const parsed = await callStructuredAi<{ itens: ParsedItem[] }>({
-      instructions: rules,
-      input: `Categorias existentes: ${data.categorias.join(", ") || "(nenhuma)"}\nSubcategorias existentes: ${data.subcategorias.join(", ") || "(nenhuma)"}${modelosHint}\n\nLISTA:\n${data.texto}`,
-      schemaName: "lista",
-      schema,
-      errorLabel: "A IA não retornou uma lista válida",
-    });
-    return (parsed.itens ?? []).filter((x) => x.nome && x.custo > 0);
+    try {
+      const parsed = await callStructuredAi<{ itens: ParsedItem[] }>({
+        instructions: rules,
+        input: `Categorias existentes: ${data.categorias.join(", ") || "(nenhuma)"}\nSubcategorias existentes: ${data.subcategorias.join(", ") || "(nenhuma)"}${modelosHint}\n\nLISTA:\n${data.texto}`,
+        schemaName: "lista",
+        schema,
+        errorLabel: "A IA não retornou uma lista válida",
+      });
+      return (parsed.itens ?? []).filter((x) => x.nome && x.custo > 0);
+    } catch (err) {
+      const fallback = parseSupplierListLocally(data.texto, data.categorias, data.subcategorias);
+      if (fallback.length) return fallback;
+      throw err;
+    }
   });
 
 export const listProductAliases = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth])
